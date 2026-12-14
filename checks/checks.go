@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/asaskevich/govalidator"
-	"github.com/bluesky335/IDCheck/IdNumber"
+	"github.com/bluesky335/IDCheck/IDNumber"
 	"github.com/mrminglang/tools/checks/regex"
 )
 
