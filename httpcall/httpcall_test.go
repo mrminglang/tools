@@ -57,7 +57,7 @@ func TestPost_Json_2(t *testing.T) {
 	}
 
 	// 跳过TLS证书验证以测试自签名证书
-	httpcall.SkipVerifyTLS = true
+	httpcall.Configure(httpcall.Options{SkipVerifyTLS: true})
 	body, err := httpcall.Post(reqUrl, headers, bytes.NewBuffer(jsonPayload))
 	if err != nil {
 		assert.Error(t, err)
@@ -66,7 +66,7 @@ func TestPost_Json_2(t *testing.T) {
 	dumps.Dump(body)
 
 	// 恢复默认设置
-	httpcall.SkipVerifyTLS = false
+	httpcall.Configure(httpcall.Options{})
 }
 
 // 请求格式为FORM
