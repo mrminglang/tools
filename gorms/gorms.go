@@ -11,6 +11,40 @@ import (
 	"gorm.io/gorm"
 )
 
+// retryBackoff 重试退避时间 从100ms开始指数增长 上限1s
+func retryBackoff(i int32) time.Duration {
+	d := 100 * time.Millisecond << i
+	if d > time.Second {
+		d = time.Second
+	}
+	return d
+}
+
+// retryableError 判断错误是否值得重试
+// 仅对表不存在、死锁/锁等待、瞬时连接异常重试；唯一键冲突、字段超长、超时/取消等直接返回
+func retryableError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "for key") ||
+		strings.Contains(msg, "data too long") ||
+		strings.Contains(msg, "context deadline exceeded") ||
+		strings.Contains(msg, "context canceled") {
+		return false
+	}
+	return strings.Contains(msg, "doesn't exist") ||
+		strings.Contains(msg, "deadlock") ||
+		strings.Contains(msg, "lock wait timeout") ||
+		strings.Contains(msg, "error 1213") ||
+		strings.Contains(msg, "error 1205") ||
+		strings.Contains(msg, "invalid connection") ||
+		strings.Contains(msg, "bad connection") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "i/o timeout")
+}
+
 // CheckAndCreateDatabase 检查数据库是否存在，不存在则创建
 func CheckAndCreateDatabase(db *gorm.DB, dbName string, logger *rogger.Logger) error {
 	var exists int64
@@ -81,11 +115,11 @@ func SaveDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, dst
 
 		//直接尝试写入数据
 		if err = db.Table(tableName).Save(data).Error; err != nil {
-			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{saveData2Db tableName::%s retry::%d 保存表记录失败 error::%s}", tableName, i, err.Error())
-				break
-			}
 			logger.Errorf("{saveData2Db tableName::%s retry::%d 保存表记录失败 error::%s}", tableName, i, err.Error())
+			// 不可重试错误直接返回
+			if !retryableError(err) {
+				return err
+			}
 			// 表不存在的错误
 			if strings.Contains(err.Error(), "doesn't exist") {
 				if err = MigratorCreateTable(db, tableName, dst, logger); err != nil {
@@ -93,11 +127,11 @@ func SaveDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, dst
 				}
 			}
 
-			// 指数退避策略
-			time.Sleep(time.Duration(1<<i) * time.Second)
+			// 退避策略
+			time.Sleep(retryBackoff(i))
 		} else {
 			logger.Infof("{saveData2Db tableName::%s retry::%d 保存表记录成功}", tableName, i)
-			return
+			return nil
 		}
 	}
 
@@ -120,11 +154,11 @@ func InsertDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, d
 
 		//直接尝试写入数据
 		if err = db.Table(tableName).Create(data).Error; err != nil {
-			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{insertData2Db tableName::%s retry::%d 创建表记录失败 error::%s}", tableName, i, err.Error())
-				break
-			}
 			logger.Errorf("{insertData2Db tableName::%s retry::%d 创建表记录失败 error::%s}", tableName, i, err.Error())
+			// 不可重试错误直接返回
+			if !retryableError(err) {
+				return err
+			}
 			// 表不存在的错误
 			if strings.Contains(err.Error(), "doesn't exist") {
 				if err = MigratorCreateTable(db, tableName, dst, logger); err != nil {
@@ -132,11 +166,11 @@ func InsertDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, d
 				}
 			}
 
-			// 指数退避策略
-			time.Sleep(time.Duration(1<<i) * time.Second)
+			// 退避策略
+			time.Sleep(retryBackoff(i))
 		} else {
 			logger.Infof("{insertData2Db tableName::%s retry::%d 创建表记录成功}", tableName, i)
-			return
+			return nil
 		}
 
 	}
@@ -162,11 +196,11 @@ func InsertInBatchesAfterCreateTable[T any](tableName string, db *gorm.DB, data 
 
 		// 直接尝试写入数据
 		if err = db.Table(tableName).CreateInBatches(data, int(batchSize)).Error; err != nil {
-			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 批量创建表记录失败 error::%s}", tableName, i, len(*data), err.Error())
-				break
-			}
 			logger.Errorf("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 批量创建表记录失败 error::%s}", tableName, i, len(*data), err.Error())
+			// 不可重试错误直接返回
+			if !retryableError(err) {
+				return err
+			}
 			// 表不存在的错误
 			if strings.Contains(err.Error(), "doesn't exist") {
 				if err = MigratorCreateTable(db, tableName, dst, logger); err != nil {
@@ -174,11 +208,11 @@ func InsertInBatchesAfterCreateTable[T any](tableName string, db *gorm.DB, data 
 				}
 			}
 
-			// 指数退避策略
-			time.Sleep(time.Duration(1<<i) * time.Second)
+			// 退避策略
+			time.Sleep(retryBackoff(i))
 		} else {
 			logger.Infof("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 批量创建表记录成功}", tableName, i, len(*data))
-			return
+			return nil
 		}
 	}
 
