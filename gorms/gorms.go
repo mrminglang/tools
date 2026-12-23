@@ -75,17 +75,17 @@ func SaveDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, dst
 	for i := int32(0); i <= retry; i++ {
 		// 递归重试最多5次
 		if i == retry {
-			logger.Errorf("{saveData2Db tableName::%s retry::%d data::%+v 超过重试次数}", tableName, i, data)
+			logger.Errorf("{saveData2Db tableName::%s retry::%d 超过重试次数}", tableName, i)
 			return errors.New("超过重试次数")
 		}
 
 		//直接尝试写入数据
 		if err = db.Table(tableName).Save(data).Error; err != nil {
 			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{saveData2Db tableName::%s retry::%d data::%+v 保存表记录失败 error::%s}", tableName, i, data, err.Error())
+				logger.Errorf("{saveData2Db tableName::%s retry::%d 保存表记录失败 error::%s}", tableName, i, err.Error())
 				break
 			}
-			logger.Errorf("{saveData2Db tableName::%s retry::%d data::%+v 保存表记录失败 error::%s}", tableName, i, data, err.Error())
+			logger.Errorf("{saveData2Db tableName::%s retry::%d 保存表记录失败 error::%s}", tableName, i, err.Error())
 			// 表不存在的错误
 			if strings.Contains(err.Error(), "doesn't exist") {
 				if err = MigratorCreateTable(db, tableName, dst, logger); err != nil {
@@ -114,17 +114,17 @@ func InsertDataAfterCreateTable[T any](tableName string, db *gorm.DB, data *T, d
 	for i := int32(0); i <= retry; i++ {
 		// 如果是最后一次重试，返回错误
 		if i == retry {
-			logger.Errorf("{insertData2Db tableName::%s retry::%d data::%+v 超过重试次数}", tableName, i, data)
+			logger.Errorf("{insertData2Db tableName::%s retry::%d 超过重试次数}", tableName, i)
 			return errors.New("超过重试次数")
 		}
 
 		//直接尝试写入数据
 		if err = db.Table(tableName).Create(data).Error; err != nil {
 			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{insertData2Db tableName::%s retry::%d data::%+v 创建表记录失败 error::%s}", tableName, i, data, err.Error())
+				logger.Errorf("{insertData2Db tableName::%s retry::%d 创建表记录失败 error::%s}", tableName, i, err.Error())
 				break
 			}
-			logger.Errorf("{insertData2Db tableName::%s retry::%d data::%+v 创建表记录失败 error::%s}", tableName, i, data, err.Error())
+			logger.Errorf("{insertData2Db tableName::%s retry::%d 创建表记录失败 error::%s}", tableName, i, err.Error())
 			// 表不存在的错误
 			if strings.Contains(err.Error(), "doesn't exist") {
 				if err = MigratorCreateTable(db, tableName, dst, logger); err != nil {
@@ -156,14 +156,14 @@ func InsertInBatchesAfterCreateTable[T any](tableName string, db *gorm.DB, data 
 	for i := int32(0); i <= retry; i++ {
 		// 如果是最后一次重试，返回错误
 		if i == retry {
-			logger.Errorf("{insertInBatches2Db tableName::%s retry::%d data::%+v 超过重试次数}", tableName, i, data)
+			logger.Errorf("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 超过重试次数}", tableName, i, len(*data))
 			return errors.New("超过重试次数")
 		}
 
 		// 直接尝试写入数据
 		if err = db.Table(tableName).CreateInBatches(data, int(batchSize)).Error; err != nil {
 			if strings.Contains(err.Error(), "for key") {
-				logger.Errorf("{insertInBatches2Db tableName::%s retry::%d data::%+v 批量创建表记录失败 error::%s}", tableName, i, data, err.Error())
+				logger.Errorf("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 批量创建表记录失败 error::%s}", tableName, i, len(*data), err.Error())
 				break
 			}
 			logger.Errorf("{insertInBatches2Db tableName::%s retry::%d len(data)::%d 批量创建表记录失败 error::%s}", tableName, i, len(*data), err.Error())
